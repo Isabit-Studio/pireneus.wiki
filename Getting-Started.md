@@ -2,10 +2,12 @@
 
 ## Requirements
 
-For now the engine builds on **Windows** (see [Platforms and input](Platforms-and-Input) about Linux
-and macOS).
+The engine builds on **Windows** (below), on **Linux**, natively or for SteamOS / the Steam Deck (see
+[Linux and SteamOS](Linux)), and on **macOS** with Metal (see [macOS](macOS)).
 
-- **CMake 4.0** or later.
+On Windows:
+
+- **CMake 3.25** or later.
 - **Visual Studio** with the "Desktop development with C++" workload (tested with Visual Studio 2026).
   MSVC compiles both the C and the C++.
 - A recent **Windows SDK** (tested with 10.0.26100), for the Direct3D 12 headers and `dxc.exe`, which
@@ -52,7 +54,7 @@ The configuration works differently depending on the generator:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `PIRENEUS_RENDERER` | `dx12` | Backend selected by default at startup (`vulkan` or `dx12`). Both are always compiled on Windows. |
+| `PIRENEUS_RENDERER` | `dx12` | Backend selected by default at startup (`vulkan` or `dx12`). Both are always compiled on Windows. On macOS, Metal unless this is `vulkan`. |
 | `PIRENEUS_UWP` | `OFF` | UWP build, see [UWP](UWP). |
 
 In Debug, the `DEBUG` macro is defined for the whole engine, which turns `DEBUG_LOG()` on
@@ -73,14 +75,18 @@ build/examples/pireneus-examples.exe
 | --- | --- |
 | `--project <folder>` | Opens this project in the editor |
 | `--example <id>` or `PIRENEUS_EXAMPLE=<id>` | Starts an example directly |
-| `PIRENEUS_RENDERER=vulkan` or `dx12` | Picks the backend without the dialog (handy for scripts) |
+| `PIRENEUS_RENDERER=vulkan`, `dx12` or `metal` | Picks the backend without the dialog (handy for scripts) |
 
 Files the executable writes:
 
 - Each example saves its window layout to `imgui_<id>.ini`, next to the executable.
 - Recent projects are saved to `recent_projects.json`, in the user's data folder
-  (`%APPDATA%\Pireneus\Engine\` on Windows).
+  (`%APPDATA%\Pireneus\Engine\` on Windows, `~/.local/share/Pireneus/Engine/` on Linux).
 
 ## UWP build
 
 See [UWP](UWP).
+
+## Linux and SteamOS builds
+
+See [Linux and SteamOS](Linux).

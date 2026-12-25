@@ -9,19 +9,26 @@ The editor (`examples/scene-editor/`) opens on a project, from the main menu or 
 | `panels.cpp` | Menus and panels: Tools, Hierarchy, Inspector, Project Settings... |
 | `asset_browser.cpp` | Asset browser |
 | `level_editor.cpp` | Level design tools (see [Level editing](Level-Editing)) |
+| `profiler.cpp` | FPS counter and detailed statistics (see [Profiler](#profiler)) |
+| `render_debug.cpp` | Debug views, probes, lightmap pages (see [Rendering debug](#rendering-debug)) |
+| `lighting.cpp` | Baked lighting: the Lighting menu, bakes, reflection probe captures (see [Baked lighting](Baked-Lighting)) |
 | `editor.h` | What those files share |
 
 ## Layout
 
-- **Menu bar**: File, Edit, View, Object, with Play, Pause and Step in the middle (Ctrl+P).
+- **Menu bar**: File, Edit, View, Object, Lighting, Window, with Play, Pause and Step in the middle
+  (Ctrl+P). Object adds empties, point and spot lights, reflection probes, meshes and the
+  built-in primitives, flat or smooth shaded. Window opens and closes the Tools and Sky & Sun panels, and
+  its Profiler submenu the FPS counter and the detailed statistics, and the Rendering Debug and Lightmap
+  Pages windows. View > Debug View picks what the 3D view shows.
 - **Panels**, dockable to the edges:
-  - Primitives: palette of the built-in primitives;
-  - Tools: objects mode snapping, grid, 2D view, sky and sun, controls help;
+  - Tools: objects mode snapping, grid, 2D view, controls help;
+  - Sky & Sun: skybox, sun, clouds;
   - Level and Materials: level editing;
   - 2D Views;
   - Hierarchy: Ctrl for multiple selection, eye icon to hide;
-  - Inspector: Transform, Model or Mesh, Sprite, Material, Rigid Body, Character Controller,
-    Audio Source, Add Component;
+  - Inspector: Transform, Model or Mesh, Sprite, Material, Light, Reflection Probe, Rigid Body,
+    Character Controller, Audio Source, Add Component;
   - Project Settings;
   - Assets.
 - **Asset browser**:
@@ -30,7 +37,9 @@ The editor (`examples/scene-editor/`) opens on a project, from the main menu or 
   - drag and drop from the system, into the view or the inspector;
   - rename, recycle bin, new folder, sound preview.
 
-The view renders the way the project says: photorealistic, path traced or forward.
+The view renders the way the project says: Deferred+, Forward+ or 2D (pixel perfect if the project asks
+for it). Lights and reflection probes show as icons in the view; the selected ones show their reach or
+their box.
 
 ## 3D view controls
 
@@ -50,6 +59,65 @@ The view renders the way the project says: photorealistic, path traced or forwar
 | Play, stop | Ctrl+P |
 
 The positional keys are grouped in `#define KEY_*` at the top of `main.cpp` and `level_editor.cpp`.
+
+Picking (and the highlight of what's under the mouse, every frame) casts a ray into each object's local
+space: its box first, then each submesh's box (skipped if it starts behind the best hit so far), then the
+triangles. A model of millions of
+triangles (the [Bistro](Demo-Scenes)) only has a few submeshes' triangles tested. The hover highlight
+pauses while the camera orbits, pans or flies.
+
+## Profiler
+
+The **Window > Profiler** menu toggles two displays, independently:
+
+- **FPS counter**: frames per second and frame time, in the top-right corner of the 3D view.
+- **Detailed statistics**: a panel with:
+
+  | Section | Contents |
+  | --- | --- |
+  | Frame | Frames per second, average frame time, min and max over the last 240 frames, graph |
+  | CPU | Update time (logic, physics, UI), render time (recording GPU commands), the rest of the frame (UI drawing, events, waiting for vsync), the process' CPU usage, graph |
+  | GPU | Device, backend, GPU time of the frame, graph |
+  | Memory | Process RAM (in use and committed), system RAM, VRAM used and budget |
+  | Rendering | Draw calls, mesh draws, indirect draws, who culls (GPU or CPU), objects drawn and occluded, triangles, sun shadow casters, 2D / UI vertices, scene objects, resolution |
+
+Displayed values are averaged over half a second, so they can be read.
+
+Where the numbers come from:
+
+- **CPU times**: measured around the editor's `update()` and `render()`.
+- **GPU time**: `renderer_get_stats()`, from timestamp queries around each frame's command list, a frame
+  or two late. Synchronous passes (shadow maps, render targets) aren't included.
+- **VRAM**: DXGI's `QueryVideoMemoryInfo` on DirectX 12, VMA's budgets (with `VK_EXT_memory_budget`
+  when available) on Vulkan.
+- **RAM and CPU usage**: `platform_process_stats()` (`src/platforms/platforms_system.h`).
+
+## Rendering debug
+
+**View > Debug View** replaces the image by one of what makes it. A legend at the bottom of the view names it
+and explains its colors. Stripes: that surface has no such data. Views stay on in play mode; nothing of
+this is saved.
+
+| Group | Views |
+| --- | --- |
+| Materials | Albedo, normals, roughness, metallic, emissive, objects (a color per object drawn) |
+| Light | Lighting only (grey materials), indirect light, its source (realtime GI, lightmap, probes, environment), reflections, ambient occlusion, sun shadows, shadow cascades, light count |
+| Lightmaps | The baked light alone, texel density (green: the project's texels per meter; blue: coarser; red: finer; the squares are the texels), pages, baked sun shadows |
+| Probe volume | Its light on every surface, density, validity (red: among probes buried in geometry, where light may leak), sky share |
+
+**Window > Rendering Debug** has the same list, and what is drawn over the scene, hidden by what's in front:
+
+- **Adaptive probes**: the baked probes as spheres, showing their light, density, validity, sky share or sun
+  visibility; the volume's bricks, a color per density.
+- **Realtime GI probes**, while it runs.
+- **Reflection probes**: what they captured, on mirror balls, and their boxes.
+- The spheres' size, and how far probes and bricks are drawn.
+
+**Window > Lightmap Pages** shows the pages as images: light (with its own exposure) or sun shadows, zoom, a
+texel's values under the mouse. The selected object's triangles are outlined in its page (above 4000
+triangles, what they span), and a button goes to that page.
+
+The 2D render path has none of these views.
 
 ## Internals
 

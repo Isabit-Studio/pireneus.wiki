@@ -72,7 +72,13 @@ The pieces are capped. Keeping both sides creates a "(cut)" object.
 ## 2D views
 
 Three orthographic wireframe views: top (X/Z), front (X/Y) and side (Z/Y). They open from the View
-menu or the Tools panel.
+menu or the Tools panel. The panel shows one view, or all three ("All"):
+
+- usually, the top view fills the left half, with the front and side views stacked on the right;
+- in a very wide or very tall panel, the three views sit in a row or in a column.
+
+Model wireframes are drawn from each model's unique edges, built once and cached. Edges outside a
+view, or shorter than a pixel, are skipped, so dense models stay cheap to draw.
 
 - **Editing**: select, move (Shift to extrude or clone), draw blocks and clip lines.
 - **Picking**: a click picks stacked vertices and edges, as in Hammer.
@@ -129,6 +135,6 @@ menu or the Tools panel.
 - **Building**: meshes are triangulated with flat shading, one part per material.
 - **Lifetime**: they are rebuilt when their revision changes, and released a few frames after their
   last use.
-- **Drawing**:
-  - the forward renderer draws each part with `draw_mesh_range()`, in a solid color;
-  - the photorealistic renderer samples the texture.
+- **Drawing**: the 3D renderer draws each part with its material's texture. The mesh's vertices and
+  indices, and the face of each vertex, stay on the CPU too: the baker unwraps one lightmap chart per
+  face (see [Baked lighting](Baked-Lighting)).

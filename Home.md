@@ -9,17 +9,21 @@ them as they are to the project's wiki (see [Publishing this wiki](#publishing-t
 
 ## Where to start
 
-- [Building and running](Getting-Started): requirements, Win32 and UWP builds, command line options.
+- [Building and running](Getting-Started): requirements, Win32, UWP, Linux and macOS builds, command line options.
 - [Architecture](Architecture): repository layout, engine modules, conventions.
 - [Examples](Examples): what each example of the menu shows.
+- [Demo scenes](Demo-Scenes): real content to test the engine on, such as the Bistro.
 
 ## The engine
 
-- [Rendering](Rendering): the RHI, 2D rendering, forward 3D rendering, the bindless GPU layer.
-- [Photorealistic rendering and path tracing](Photorealistic-Rendering)
+- [Rendering](Rendering): the RHI, 2D rendering and pixel perfect, the bindless GPU layer.
+- [3D rendering](3D-Rendering): Forward+ and Deferred+, and everything they share.
+- [Baked lighting](Baked-Lighting): lightmaps, probe volume, occlusion culling, reflection probes.
 - [Shaders (Slang)](Shaders)
 - [Platforms and input](Platforms-and-Input): SDL3, window, scancode-based keyboard, paths.
 - [UWP](UWP): the Universal Windows Platform backend.
+- [Linux and SteamOS](Linux): native builds, and the Steam Linux Runtime 4.0 for Steam and the Steam Deck.
+- [macOS](macOS): Apple silicon and Intel Macs, the Metal backend.
 - [Projects, assets and scenes](Projects-Assets-and-Scenes)
 - [Physics and play mode](Physics-and-Play-Mode)
 - [Audio](Audio)

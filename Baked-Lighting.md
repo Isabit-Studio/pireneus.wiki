@@ -1,0 +1,177 @@
+# Baked lighting
+
+- Code: `src/bake/` (the baker), `examples/scene-editor/lighting.cpp` (the editor's side).
+- Used by both [3D pipelines](3D-Rendering), and what Forward+ is meant to rely on.
+
+The baker computes on the CPU, on every core, by ray tracing the static geometry through a BVH (binned
+surface area heuristic). Path vertices sample one light each, picked in proportion to what it would give:
+a scene's dozens of lamps cost one shadow ray, not dozens.
+
+| What | For | How |
+| --- | --- | --- |
+| **Lightmaps** | Static editable meshes and models | Charts packed into pages: an editable mesh's faces, a model's flat surfaces. Every texel gathers the direct light of the baked lights, and the indirect light of all the lights and of the sky (path tracing, several bounces). |
+| **Static sun shadows** | Everything static | How much of the sun's disk each texel and each probe sees past the static geometry, in the lightmaps' alpha and in the probes. The sun's shadow maps then only draw what moves. |
+| **Probe volume** | Everything without a lightmap: anything moving, or the whole scene | [Adaptive](#adaptive-probe-volume): bricks of 4 x 4 x 4 probes, denser where there's geometry. Each probe holds L1 spherical harmonics of irradiance, and the share of the sky that reaches it. |
+| **Occlusion culling** | Every static object | The space is cut into cells. For each cell, rays sample which static objects are potentially visible from it. |
+| **Reflection probes** | Reflections | Captured by the renderer itself, after the rest: six faces, read back, turned into a prefiltered panorama. |
+
+Everything is stored as irradiance / PI, the convention of the shaders' environment lighting.
+
+## In the editor
+
+- **Lighting > Bake lighting** bakes the open scene, in the background, with its progress shown. The
+  reflection probes are captured right after.
+- **Lighting > Capture reflection probes** captures them alone.
+- **Lighting > Use baked lighting** and **Occlusion culling** turn each off, to compare.
+- The result is saved next to the scene, `Assets/Scenes/<scene>.bake`, and loaded with it.
+- Settings: **Project Settings > Lighting**: texels per meter, page size, samples, bounces, static sun
+  shadows, probe spacing (min and max), rays per probe, culling cell size. **Bake lightmaps** off lights
+  the static geometry with the probes too.
+- **Lighting > Show probes** draws the probes, in the color of their light. Red: buried in geometry.
+- To check a bake (texel density, pages, what the probes give, where they are buried): the
+  [rendering debug tools](Editor#rendering-debug).
+
+What gets baked:
+
+- Editable meshes and models, unless hidden, 2D, or moving (dynamic or kinematic bodies, characters).
+- Tool materials (nodraw, clip) neither block nor bounce light.
+- Alpha-tested materials (foliage) are lit but don't block light: the baker can't see their holes. Their
+  shadows stay realtime, in the sun's shadow maps.
+
+## Adaptive probe volume
+
+After [Unity's adaptive probe volumes](https://docs.unity.com/en-us/engine/6000.3/manual/lighting-overview/lighting/probevolumes/concept).
+It only needs buffer reads in the shaders: global illumination for GPUs **without ray tracing** (where
+[realtime GI](3D-Rendering#realtime-gi) isn't available), on every backend and in both pipelines.
+
+- **Bricks**: 4 x 4 x 4 probes. Where a brick comes near geometry, it's split into 27 bricks three times
+  denser, down to the min spacing. With 1 m and three densities: 1, 3 and 9 m between probes. A scene that
+  would take more than 131,072 bricks is baked with a wider spacing.
+- **Per pixel**: each pixel finds the finest brick at its position (one read per density), and
+  interpolates its eight probes.
+- **No seams**: where two densities meet, the finer side's extra probes take the coarser side's
+  interpolated light, so that both agree along the whole face. Unity hides those seams with noise instead.
+
+Against light leaks:
+
+- lookups move a little along the normal and toward the eye;
+- probes behind the surface count little;
+- probes buried in geometry are left out. Near a surface, they're baked from just outside it (a virtual
+  offset), with a low weight: they may have come out on the wrong side of a wall. Deeper, they take their
+  neighbors' light (dilation), as a last resort;
+- walls thinner than the min spacing can still leak: make them thicker, or the spacing smaller.
+
+### Probes instead of lightmaps
+
+With **Bake lightmaps** off, the probes light everything. The Bistro, 2 m between probes and 64 rays each:
+12 seconds with the scene's loading, and an 8 MB file. Indirect light is less detailed, and the sun's
+shadows stay in the shadow maps (probes are too coarse for them).
+
+### What can change without baking again
+
+- **The sky** (its colors, its intensity). Each probe knows how much of the sky reaches it, bounces
+  included, and only the *difference* with the baked sky goes through it: exact while the sky doesn't
+  change, approximate after. Objects with a lightmap get it too. Bounces of the sky's light don't take the
+  surfaces' colors in that difference.
+- Not **the sun's bounces**, nor the lamps', nor moved static geometry: bake again.
+
+### Not there (yet), from Unity's
+
+Lighting scenarios (blending between several bakes), streaming, several volumes with their own density,
+adjustment volumes, rendering layers.
+
+## Lightmaps on models
+
+- A model's triangles are grouped into **charts** when it's loaded (`model.c`): connected surfaces, across
+  the file's hard edges and texture seams, whose normals stay within 37 degrees of their first
+  triangle's. A plane projects such a chart without folding it. A vertex shared by two charts is
+  duplicated: a model has a few more vertices than its file (a third more for the Bistro).
+- The baker turns each chart along its principal axis, then packs it. No padding: UVs run from the center
+  of a chart's first texel to that of its last, so filtering never reads another chart, and texels are
+  baked up to 1.5 texels from the triangles. A chart narrower than a texel one way is one texel that way
+  (a molding is a row, a bolt a single texel).
+- Each **submesh** gets its lightmap on one page (it's drawn with one texture). Parts are gathered onto
+  pages first, then each page's charts are packed together, tallest first.
+- The Bistro (2.8 million triangles, 137,000 m²) at 4 texels per meter: about 500,000 charts, 5.5 million
+  texels on three 2048 x 2048 pages. Detail costs texels: double the density, three times the pages.
+
+- That bake takes a minute and a half on a 16-thread CPU with 16 samples and probes every 2 m. Time grows
+  with the samples and with the square of the density: start low, and raise them for the final bake.
+
+## Noise
+
+- The lightmaps' indirect light is **denoised** (an edge-avoiding a-trous filter, guided by each texel's
+  variance, normal and position): 16 to 32 samples are often enough. The baked lights' own shadows aren't
+  filtered, and stay sharp.
+- A single ray that makes most of a texel's light (a firefly) is limited: a very low sample count is a
+  little darker than a high one.
+
+## Lights inside their lamp
+
+A light shut in by geometry nearer than 30 cm all around (a bulb in its lantern) isn't shadowed by what's
+that close: glass is opaque to the bake, and would keep all of its light in. A light merely near a wall is
+still shadowed by it.
+
+## Static sun shadows
+
+With **Static sun shadows** on (the default), the bake also stores how much of the sun's disk (its
+softness, from the look) each texel and probe sees past the static geometry:
+
+- objects with a lightmap read it from their lightmap's alpha;
+- everything else (moving objects, foliage, parts without a lightmap) from the probes;
+- static objects are left out of the sun's shadow maps: those only hold what moves and alpha-tested
+  foliage. Without either, no shadow map is drawn or read at all;
+- a pixel takes the darker of the baked and the realtime shadow, so moving objects still cast and receive.
+
+Only right while the sun stays where it was baked: the editor stops using them as soon as it moves, until
+the next bake. Volumetric fog is shadowed by the probes too.
+
+## Light modes
+
+The Light component has a mode:
+
+| Mode | Direct light | Bounces | Cost at runtime |
+| --- | --- | --- | --- |
+| **Realtime** | Every frame | None baked | Full |
+| **Mixed** (default) | Every frame, shadows included | Baked | Direct light only |
+| **Baked** | Baked into lightmaps and probes | Baked | None: the light isn't drawn at all once baked |
+
+The sun is always mixed: its direct light stays realtime, and its bounces are baked. Its shadows from the
+static geometry are baked too (see above).
+
+To simplify a scene's rendering, set every light that doesn't move to **Baked**: once baked, they cost
+nothing, neither shading nor shadow maps. Static geometry gets their light from its lightmap, sharp
+shadows included; what moves gets it from the probes.
+
+## Objects and their data
+
+- An object's baked data is found by its name's hash (`bake_key()`).
+- A lightmap only applies if the mesh still has the same vertex count. After editing a mesh, bake again.
+- Files from before model lightmaps (`PIRBAKE1`) are still read: their lightmaps, without sun shadows.
+- Files from before the adaptive probe volume (`PIRBAKE1`, `PIRBAKE2`) lose their probes, and with them the
+  use of the sun's baked shadows, until the next bake. Their lightmaps still work.
+- Occlusion culling only hides objects from the camera: their shadows are still drawn. It adds to the
+  [GPU's own](3D-Rendering#gpu-driven-rendering-and-occlusion-culling), which needs no bake.
+
+## API
+
+```c
+BakeJob* job = bake_start(meshes, mesh_count, lights, light_count, &settings);  // copies its inputs
+float progress = bake_progress(job, &stage);
+BakeResult* result = bake_finish(job);        // when bake_done(job) ; NULL if cancelled
+bake_save(result, path);                      // and bake_load(path)
+
+bake_object_lightmap(result, key, vertex_count, &uvs, &part_pages, &part_count); // + bake_page_pixels()
+bake_sun_shadows(result, direction);          // whether the sun's static shadows are in, and where it was
+bake_probe_volume(result, &volume);           // the GPU buffer's contents and layout
+bake_probe_layout(result, probes, &probe_count, bricks, &brick_count); // where they are, to show them
+bake_object_visible(result, key, point);
+```
+
+`BakeMesh` gives a static object's triangles, in its GPU mesh's vertex order (lightmap UVs are per
+vertex), the chart of each vertex, and its parts (`BakePart`: a submesh's range, whether it gets a
+lightmap, whether it blocks light). `EditMeshGpu` and `ModelData::vertex_charts` keep those on the CPU for
+this. The sun's `BakeLight` asks for its static shadows with `static_shadows`.
+
+In `render3d`, `Render3DProbeVolume::sun_shadows` says the probes and lightmaps hold the sun's static
+shadows, and `Render3DDrawOptions::static_shadows` marks the objects they cover.

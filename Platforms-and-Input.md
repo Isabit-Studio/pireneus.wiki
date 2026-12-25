@@ -6,10 +6,11 @@
 | --- | --- |
 | Windows (Win32) | Supported: SDL3, Vulkan and DirectX 12 |
 | Windows (UWP) | Supported: custom CoreWindow backend, DirectX 12 (see [UWP](UWP)) |
-| Linux, macOS | Planned by the architecture (SDL3, Vulkan). They don't build yet: shader compilation is only wired up on Windows |
+| Linux, SteamOS | Supported: SDL3, Vulkan, native or in the Steam Linux Runtime 4.0 (see [Linux and SteamOS](Linux)) |
+| macOS | Supported: SDL3, Metal (Vulkan through MoltenVK too, untested), Apple silicon and Intel (see [macOS](macOS)) |
 | Android, iOS, consoles | Future |
 
-Graphics APIs planned in the long run: Metal, DirectX 11, OpenGL, and the consoles' APIs.
+Graphics APIs planned in the long run: DirectX 11, OpenGL, and the consoles' APIs.
 
 ## SDL3
 
@@ -58,6 +59,17 @@ to.
   pickers. They are asynchronous: the result arrives through a callback.
 
 On UWP, these are the app's own folders (`LocalState`).
+
+## Process statistics (`platforms_system.h`)
+
+`platform_process_stats()` reads the process' resident and committed memory, and the CPU time it has
+used, straight from the operating system:
+
+- Windows and UWP: `GetProcessMemoryInfo` and `GetProcessTimes`;
+- Linux: `/proc/self/statm` and `getrusage`;
+- macOS: `task_info` and `getrusage`.
+
+The editor's profiler uses it. The macOS path is written but not tested yet.
 
 ## Resizing
 

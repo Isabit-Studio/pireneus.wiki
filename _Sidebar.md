@@ -4,13 +4,17 @@
 - [Building and running](Getting-Started)
 - [Architecture](Architecture)
 - [Examples](Examples)
+- [Demo scenes](Demo-Scenes)
 
 **Engine**
 - [Rendering](Rendering)
-- [Photorealistic rendering](Photorealistic-Rendering)
+- [3D rendering](3D-Rendering)
+- [Baked lighting](Baked-Lighting)
 - [Shaders](Shaders)
 - [Platforms and input](Platforms-and-Input)
 - [UWP](UWP)
+- [Linux and SteamOS](Linux)
+- [macOS](macOS)
 - [Projects, assets, scenes](Projects-Assets-and-Scenes)
 - [Physics and play mode](Physics-and-Play-Mode)
 - [Audio](Audio)
